@@ -1,6 +1,6 @@
 // Offline support: always try the network first so updates arrive together,
 // and fall back to the saved copy when there's no internet.
-const CACHE = 'goods-v1';
+const CACHE = 'goods-v2';
 const FILES = ['./', './index.html', './calc.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
