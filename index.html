@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08090b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Goods">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" id="touch-icon" href="icon.svg">
+<title>Goods Converter</title>
+<style>
+  /* ---------- design tokens: one spacing scale, one radius, one control height ---------- */
+  :root {
+    --bg:#0f1115; --card:#181b22; --card2:#1f232c; --text:#e8e8ea; --muted:#9aa0aa; --faint:#6b7280;
+    --accent:#22c55e; --warn:#f59e0b; --bad:#ef4444; --border:#2a2f3a;
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px;
+    --r:14px; --r-sm:10px; --h:44px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  /* pin the app to all four screen edges: on an installed iPhone app, 100vh/100dvh stop short of the home-bar area */
+  body { display:flex; flex-direction:column; position:fixed; top:0; right:0; bottom:0; left:0; height:auto; }
+  #scroll { flex:1; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+  main { max-width:520px; margin:0 auto; padding: calc(var(--s3) + env(safe-area-inset-top)) var(--s4) var(--s5);
+    display:flex; flex-direction:column; gap:clamp(12px, 2.6vh, 24px); }
+  #tab-convert, #tab-settings, #b-controls, #rate-sections { display:flex; flex-direction:column; gap:var(--s3); }
+  /* converter tabs: spread sections so the screen is used, not crammed at the top */
+  #tab-convert, #b-controls { gap:clamp(12px, 2.6vh, 26px); }
+  #tab-convert .seg button { height:clamp(40px, 6vh, 54px); font-size:1rem; }
+  #tab-convert .amount-card { padding-top:clamp(12px, 2vh, 20px); padding-bottom:clamp(16px, 2.6vh, 26px); }
+  #tab-convert .result-card { padding-top:clamp(16px, 2.4vh, 24px); padding-bottom:clamp(16px, 2.4vh, 24px); }
+  #tab-convert #copy { height:clamp(48px, 6.6vh, 58px); }
+  [hidden] { display:none !important; }
+  input, .result, .line span:last-child { font-variant-numeric: tabular-nums; }
+
+  /* ---------- header ---------- */
+  .head { display:flex; align-items:center; justify-content:space-between; min-height:40px; }
+  h1 { font-size:1.5rem; font-weight:700; letter-spacing:.02em; text-transform:uppercase; margin:0; }
+
+  /* ---------- cards & form controls ---------- */
+  .card { background:var(--card); border:1px solid var(--border); border-radius:var(--r); padding:var(--s4); }
+  label { display:block; font-size:.8rem; font-weight:500; color:var(--muted); margin-bottom:var(--s2); }
+  input, select { width:100%; height:var(--h); padding:0 var(--s3); background:var(--card2); color:var(--text);
+    border:1px solid var(--border); border-radius:var(--r-sm); font-size:16px; font-family:inherit; appearance:none; -webkit-appearance:none; }
+  input::placeholder { color:var(--faint); }
+  input:focus { outline:2px solid var(--accent); outline-offset:-1px; border-color:transparent; }
+  input:disabled { opacity:.4; }
+
+  /* amount: the card is the field (no box inside a box) */
+  .amount-card { padding:var(--s3) var(--s4) var(--s4); transition:border-color .15s; }
+  .amount-card:focus-within { border-color:var(--accent); }
+  /* second side of each tab: red instead of green */
+  #tab-convert.red .amount-card:focus-within { border-color:var(--bad); }
+  #tab-convert.red .result { color:var(--bad); }
+  .amount-card label { margin-bottom:var(--s1); }
+  .amt-row { display:flex; align-items:center; gap:var(--s2); }
+  .amt-sym { flex:none; display:flex; align-items:center; font-size:1.6rem; font-weight:600; color:var(--muted); line-height:1; }
+  .amt-sym.txt { font-size:1.05rem; font-weight:700; letter-spacing:.04em; }
+  .amount-card input.big { flex:1; min-width:0; height:auto; padding:0; background:transparent; border:0; outline:none;
+    font-size:2rem; font-weight:700; letter-spacing:-.01em; }
+
+  /* ---------- segmented buttons ---------- */
+  .seg { display:flex; gap:3px; padding:3px; background:var(--card2); border-radius:calc(var(--r-sm) + 2px); }
+  .seg button { flex:1; height:calc(var(--h) - 6px); border:0; border-radius:var(--r-sm); background:transparent;
+    color:var(--muted); font-family:inherit; font-size:.95rem; font-weight:600; line-height:1; cursor:pointer; transition:background .15s, color .15s; }
+  .seg button.on { background:var(--accent); color:#06210f; }
+  .seg button.sell.on { background:var(--bad); color:#fff; }
+
+  /* ---------- switches ---------- */
+  .switch { position:relative; width:52px; height:32px; flex:0 0 52px; margin:0; }
+  .switch.sm { width:44px; height:26px; flex-basis:44px; }
+  .switch input { position:absolute; inset:0; opacity:0; width:100%; height:100%; margin:0; padding:0; cursor:pointer; z-index:1; }
+  .switch span { position:absolute; inset:0; background:var(--border); border-radius:999px; transition:background .2s; }
+  .switch span::after { content:''; position:absolute; top:3px; left:3px; width:26px; height:26px; border-radius:50%; background:#fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.35); transition:transform .2s; }
+  .switch.sm span::after { width:20px; height:20px; }
+  .switch input:checked + span { background:var(--accent); }
+  .switch input:checked + span::after { transform:translateX(20px); }
+  .switch.sm input:checked + span::after { transform:translateX(18px); }
+
+  /* two-way pill: one sliding pill, tap anywhere to switch */
+  .pillrow { display:flex; align-items:center; justify-content:center; gap:var(--s3); }
+  .pilllabel { font-size:.9rem; font-weight:600; color:var(--muted); }
+  .pill { position:relative; display:flex; align-items:stretch; height:48px; padding:4px; width:190px;
+    background:var(--card2); border:1px solid var(--border); border-radius:var(--r); font-size:1rem; font-weight:700; letter-spacing:.06em; }
+  .pill .lbl { position:relative; z-index:2; flex:1; display:flex; align-items:center; justify-content:center;
+    color:var(--faint); pointer-events:none; transition:color .2s; }
+  .pill .lbl.on { color:var(--text); }
+  .switch.pill { position:absolute; inset:4px; width:auto; height:auto; flex:none; }
+  .switch.pill input { z-index:3; }
+  .switch.pill span { inset:0 auto 0 0; width:50%; border-radius:var(--r-sm); background:#343a46;
+    box-shadow:0 1px 3px rgba(0,0,0,.35); transition:transform .22s ease; }
+  .switch.pill span::after { display:none; }
+  .switch.pill input:checked + span { background:#343a46; transform:translateX(100%); }
+  .switch.pill input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
+
+  /* ---------- result ---------- */
+  #result-title { font-size:.8rem; font-weight:500; color:var(--muted); margin:0; }
+  .result { font-size:2.1rem; font-weight:800; color:var(--accent); letter-spacing:-.01em; margin-top:var(--s1); word-break:break-word; }
+  .lines { margin-top:var(--s3); padding-top:var(--s2); border-top:1px solid var(--border); }
+  .line { display:flex; justify-content:space-between; align-items:baseline; gap:var(--s3); padding:6px 0; font-size:.95rem; }
+  .line span:first-child { color:var(--muted); }
+  .line span:last-child { text-align:right; font-weight:500; }
+  .line.extra span:last-child { color:var(--muted); font-weight:400; }
+  .line.total { display:none; } /* the big number above already shows the total */
+  .note { font-size:.8rem; line-height:1.4; color:var(--muted); margin-top:var(--s2); }
+  .note:empty { display:none; }
+  .warn { color:var(--warn); }
+  .err { color:var(--bad); font-weight:600; }
+
+  .line span.plus { font-weight:900; font-size:1.12em; }
+  .line span.plus.buy { color:var(--accent); }
+  .line span.plus.sell { color:var(--bad); }
+  .extra-off { display:flex; align-items:center; justify-content:center; gap:var(--s2); padding:var(--s2) var(--s3); border:1px solid rgba(245,158,11,.35); border-radius:var(--r-sm); background:rgba(245,158,11,.1); color:var(--warn); font-size:.85rem; font-weight:600; }
+  .extra-off::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--warn); }
+  .extra-off[hidden] { display:none; }
+  .btn { width:100%; height:48px; border:1px solid var(--border); border-radius:var(--r-sm); background:var(--card2);
+    color:var(--text); font-family:inherit; font-size:1rem; font-weight:600; line-height:1; cursor:pointer; }
+  .btn:active { background:var(--border); }
+  .cp { display:inline-flex; align-items:center; justify-content:center; width:28px; height:26px; margin-left:var(--s2); padding:0; vertical-align:middle;
+    border:1px solid var(--border); border-radius:8px; background:var(--card2); color:var(--muted); cursor:pointer; }
+  .cp:active { background:var(--border); }
+  .cp.done { color:var(--accent); border-color:var(--accent); }
+  .cp.fail { color:var(--bad); border-color:var(--bad); }
+
+  /* ---------- settings ---------- */
+  .sec-head { display:flex; align-items:center; justify-content:space-between; gap:var(--s3); margin-bottom:var(--s4); }
+  .sec-title { font-size:1.05rem; font-weight:700; }
+  .sec-title.sell { color:var(--bad); }
+  .sec-title.buy { color:var(--accent); }
+  .sec-unit { font-size:.78rem; color:var(--muted); margin-top:2px; }
+  .sec-toggle { display:flex; align-items:center; gap:var(--s2); font-size:.8rem; color:var(--muted); white-space:nowrap; }
+  .trow { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:var(--s2); align-items:center; }
+  .trow.th { font-size:.7rem; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; padding-bottom:6px; }
+  .trow.th span { padding-left:var(--s3); }
+  .tname { font-size:.95rem; font-weight:600; }
+  .tsub { font-size:.75rem; color:var(--muted); margin-top:2px; }
+  .tmeta { font-size:.75rem; color:var(--muted); padding:var(--s2) 0 var(--s3); margin-bottom:var(--s3); border-bottom:1px solid var(--border); }
+  .card .tmeta:last-of-type { padding-bottom:0; margin-bottom:0; border-bottom:0; }
+  .grow { margin-bottom:var(--s3); }
+  .grow:last-child { margin-bottom:0; }
+  #tab-settings > .note { margin:0; padding:0 var(--s1); }
+  .btn.save { height:44px; margin-top:var(--s3); font-size:1rem; color:var(--muted); }
+  .btn.save.dirty { background:var(--accent); border-color:var(--accent); color:#06210f; }
+  .btn.save:disabled { cursor:default; }
+
+  /* ---------- bottom menu ---------- */
+  nav { flex:0 0 auto; display:flex; background:var(--bg); border-top:1px solid var(--border);
+    padding: 6px var(--s2) calc(24px + env(safe-area-inset-bottom) * .45); }  /* sit low, just clear of the home bar */
+  nav button { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; height:52px;
+    background:transparent; border:0; color:var(--muted); font-family:inherit; font-size:.72rem; font-weight:500; line-height:1.2; cursor:pointer; }
+  nav button .ic { display:flex; align-items:center; justify-content:center; width:28px; height:24px; font-size:1.2rem; font-weight:700; line-height:1; }
+  nav button .ic.small { font-size:.8rem; letter-spacing:.02em; }
+  nav button.on { color:var(--accent); }
+
+  /* ================= premium theme (layered on top of the base styles) ================= */
+  :root {
+    --bg:#08090b; --card:#111317; --card2:#181b21; --text:#f2f1ee; --muted:#8e939c; --faint:#5c626c;
+    --accent:#2fd47f; --bad:#ff5a5f; --warn:#f2b84b; --border:rgba(255,255,255,.07);
+    --gold:#d9bf86; --gold2:#a8894f;
+    --edge:inset 0 1px 0 rgba(255,255,255,.05);
+    --lift:0 10px 30px -12px rgba(0,0,0,.7);
+  }
+  html, body { background:
+      radial-gradient(120% 60% at 50% -10%, rgba(217,191,134,.07), transparent 60%),
+      var(--bg);
+    font-family: -apple-system, "SF Pro Text", system-ui, "Segoe UI", sans-serif; }
+  .head { min-height:52px; }
+  h1 { font-size:2rem; font-weight:700; letter-spacing:.14em; line-height:1.1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    background:linear-gradient(180deg, #f3e3bd, var(--gold2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .card { background:linear-gradient(180deg, #14161b 0%, #0f1115 100%); border:1px solid var(--border);
+    box-shadow:var(--edge), var(--lift); border-radius:18px; }
+  input, select { background:#0c0d10; border-color:var(--border); box-shadow:inset 0 1px 2px rgba(0,0,0,.5); }
+  input:focus { outline:1px solid rgba(217,191,134,.55); }
+  .amount-card:focus-within { border-color:rgba(217,191,134,.45); }
+  #tab-convert.red .amount-card:focus-within { border-color:rgba(255,90,95,.5); }
+  .amount-card label, #result-title { text-transform:uppercase; letter-spacing:.14em; font-size:.68rem; font-weight:600; color:var(--faint); }
+  .amount-card input.big { font-size:2.2rem; font-weight:600; letter-spacing:-.02em; background:transparent; box-shadow:none; outline:none; }
+  .amt-sym { color:var(--gold); font-weight:500; }
+  .result { font-size:2.4rem; font-weight:700; letter-spacing:-.025em; text-shadow:0 0 28px rgba(47,212,127,.25); }
+  #tab-convert.red .result { text-shadow:0 0 28px rgba(255,90,95,.25); }
+  .lines { border-top:1px solid var(--border); }
+  .line { font-size:.92rem; }
+  .line + .line { border-top:1px dashed rgba(255,255,255,.04); }
+  .line.excess span, .line.excess span:first-child, .line.excess span:last-child { color:var(--gold); font-weight:600; }
+  .line span.plus.buy, .line span.plus.sell { color:var(--gold); }
+
+  .seg { background:#0c0d10; border:1px solid var(--border); padding:4px; border-radius:14px; box-shadow:inset 0 1px 2px rgba(0,0,0,.5); }
+  .seg button { border-radius:10px; letter-spacing:.06em; text-transform:uppercase; font-size:.85rem; }
+  .seg button.on { background:linear-gradient(180deg, #3ee08d, #1fae64); color:#03170b;
+    box-shadow:0 6px 16px -6px rgba(47,212,127,.55), inset 0 1px 0 rgba(255,255,255,.3); }
+  .seg button.sell.on { background:linear-gradient(180deg, #ff6f73, #d93c42); color:#fff;
+    box-shadow:0 6px 16px -6px rgba(255,90,95,.55), inset 0 1px 0 rgba(255,255,255,.25); }
+  #tab-convert .seg button { font-size:.9rem; }
+
+  .pill { background:#0c0d10; border-color:var(--border); box-shadow:inset 0 1px 2px rgba(0,0,0,.5); }
+  .switch.pill span, .switch.pill input:checked + span { background:linear-gradient(180deg, #2a2e36, #1d2027);
+    box-shadow:0 4px 12px -4px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.08); }
+  .pill .lbl.on { color:var(--gold); }
+  .switch span { background:#23262d; }
+  .switch input:checked + span { background:linear-gradient(180deg, #ecd8a8, #b8975a); box-shadow:inset 0 1px 0 rgba(255,255,255,.35); }
+
+  .btn { background:linear-gradient(180deg, #1b1e24, #14161b); border-color:var(--border); box-shadow:var(--edge); letter-spacing:.04em; }
+  #copy { background:linear-gradient(180deg, #ecd8a8, #b8975a); color:#1a1306; border:0; font-weight:700;
+    box-shadow:0 10px 24px -10px rgba(217,191,134,.6), inset 0 1px 0 rgba(255,255,255,.4); }
+  #copy:active { filter:brightness(.92); }
+  .btn.save.dirty { background:linear-gradient(180deg, #3ee08d, #1fae64); border:0; color:#03170b; }
+  .cp, .cp.done, .cp.fail { background:transparent; border:0; }
+  .extra-off { border-radius:12px; }
+
+  .sec-title { letter-spacing:.04em; }
+  .trow.th { color:var(--faint); letter-spacing:.14em; }
+
+  nav { background:rgba(8,9,11,.82); -webkit-backdrop-filter:saturate(160%) blur(18px); backdrop-filter:saturate(160%) blur(18px);
+    border-top:1px solid var(--border); }
+  nav button { letter-spacing:.04em; }
+  nav button.on { color:var(--gold); }
+  .amt-head { display:flex; align-items:center; justify-content:space-between; gap:var(--s2); margin-bottom:var(--s1); }
+  .amt-head label { margin:0; }
+  .swap { flex:none; height:28px; padding:0 10px; border:1px solid rgba(217,191,134,.35); border-radius:999px; background:rgba(217,191,134,.08);
+    color:var(--gold); font-family:inherit; font-size:.75rem; font-weight:700; letter-spacing:.06em; cursor:pointer; }
+  .swap:active { background:rgba(217,191,134,.2); }
+</style>
+</head>
+<body>
+<div id="scroll"><main>
+
+<div class="head">
+  <h1 id="title"></h1>
+  <label class="switch" id="show-wrap"><input type="checkbox" id="comm-on" aria-label="Show commission breakdown"><span></span></label>
+</div>
+
+<!-- ============ CONVERT (both goods tabs share this card) ============ -->
+<section id="tab-convert">
+  <div class="seg" id="seg-dir">
+    <button data-v="send" id="btn-a1"></button>
+    <button data-v="receive" class="sell" id="btn-a2"></button>
+  </div>
+  <div class="pillrow" id="row-a">
+    <span class="pilllabel" id="plbl-a"></span>
+    <div class="pill">
+      <span class="lbl" id="lbl-a2"></span>
+      <label class="switch pill"><input type="checkbox" id="a-toggle" aria-label="Type the amount in the first or second good"><span></span></label>
+      <span class="lbl" id="lbl-a1"></span>
+    </div>
+  </div>
+  <div id="b-controls" hidden>
+    <div class="seg" id="seg-side">
+      <button data-v="buy" id="btn-buy">Buy</button>
+      <button data-v="sell" class="sell" id="btn-sell">Sell</button>
+    </div>
+    <div class="pillrow" id="row-b">
+      <span class="pilllabel" id="plbl-b"></span>
+      <div class="pill">
+        <span class="lbl" id="lbl-b2"></span>
+        <label class="switch pill"><input type="checkbox" id="b-toggle" aria-label="Pick which good to use"><span></span></label>
+        <span class="lbl" id="lbl-b1"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card amount-card">
+    <div class="amt-head"><label id="amount-label">Amount</label><button type="button" class="swap" id="b-swap" hidden aria-label="Type the amount in the other good">⇅ <span id="b-swap-lbl"></span></button></div>
+    <div class="amt-row"><span class="amt-sym" id="amt-sym"></span><input id="amount" class="big" type="text" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+  </div>
+
+  <div class="card result-card">
+    <div id="result-title">Total get</div>
+    <div class="result" id="result">—</div>
+    <div class="lines" id="lines"></div>
+    <div class="note" id="result-note"></div>
+  </div>
+  <div class="extra-off" id="extra-off" hidden>Extra is off · plain rate used</div>
+  <button class="btn" id="copy">Copy summary</button>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section id="tab-settings" hidden>
+  <div id="rate-sections"></div>
+  <div class="note">If one rate in a pair is empty, the other one is used. Commission is added to the rate, except on the first tab's second side, where it is taken off.</div>
+  <div class="card">
+    <div class="sec-head"><div><div class="sec-title">Goods</div><div class="sec-unit">Type a name and a symbol or code for each good (a code like U+2605 works too). The symbol is also the tab icon. Empty symbol: the name is shown instead.</div></div></div>
+    <div class="trow th"><span></span><span>Name</span><span>Symbol</span></div>
+    <div id="goods-rows"></div>
+    <button class="btn save" data-save="goods" disabled>Saved ✓</button>
+  </div>
+  <div class="card">
+    <div class="sec-head"><div><div class="sec-title">Side names</div><div class="sec-unit">Names for the two buttons on the first tab. Empty: Buy and Sell.</div></div></div>
+    <div class="trow th"><span></span><span>Side 1</span><span>Side 2</span></div>
+    <div class="trow grow"><div><div class="tname">First tab</div></div><input data-lbl="a1" type="text" maxlength="12" aria-label="First tab side 1 name"><input data-lbl="a2" type="text" maxlength="12" aria-label="First tab side 2 name"></div>
+    <button class="btn save" data-save="sides" disabled>Saved ✓</button>
+  </div>
+  <div class="card">
+    <div class="sec-head"><div><div class="sec-title">Switch label</div><div class="sec-unit">The word before the switch on each tab. Empty: Good.</div></div></div>
+    <div class="trow th"><span></span><span>First tab</span><span>Second tab</span></div>
+    <div class="trow grow"><div><div class="tname">Label</div></div><input data-lbl="pa" type="text" maxlength="12" aria-label="First tab switch label"><input data-lbl="pb" type="text" maxlength="12" aria-label="Second tab switch label"></div>
+    <button class="btn save" data-save="switch" disabled>Saved ✓</button>
+  </div>
+</section>
+
+</main></div>
+
+<nav>
+  <button data-tab="a" class="on"><span class="ic" id="ic-a"></span><span id="nav-a"></span></button>
+  <button data-tab="b"><span class="ic" id="ic-b"></span><span id="nav-b"></span></button>
+  <button data-tab="settings"><span class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>Settings</button>
+</nav>
+
+<script type="module">
+import { DIRS, convert, perUnit, sign } from './calc.js?v=1';
+
+// ---------- the three goods (named in Settings) ----------
+// first tab: g1 against g2; second tab: g3 priced per 1 unit. Each tab has two sides, named in Settings.
+const DEF = { g1: 'First', g2: 'Second', g3: 'Third' };
+const ROLE = { g1: 'first tab', g2: 'first tab · other side', g3: 'second tab · per 1 unit' };
+const CUBE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>';
+
+// ---------- storage (on this phone only) ----------
+const STORE = 'converter-v2';
+const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+let state = read(STORE);
+state ||= { rates: {}, comms: {} };
+state.v = 3;
+state = { tab: 'a', mode: 'send', side: 'buy', pick: 'g2', amounts: {}, commOn: true, ...state };
+state.rates ||= {}; state.comms ||= {}; state.amounts ||= {};
+state.inCur ||= state.mode === 'receive' ? 'g2' : 'g1';
+state.commSec = { pair: true, buy: true, sell: true, ...(state.commSec || {}) };
+state.goods = Object.fromEntries(['g1', 'g2', 'g3'].map((g) => [g, { name: '', sym: '', ...((state.goods || {})[g] || {}) }]));
+state.per = Number(state.per) || 0;   // first tab: rate is per this many of the second good (typed in Settings)
+state.labels = { a1: '', a2: '', pa: '', pb: '', ...(state.labels || {}) };   // side names, typed in Settings
+delete state.labels.buy; delete state.labels.sell;   // second tab always shows Buy / Sell
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
+save();
+
+// ---------- helpers ----------
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const N = (g) => (state.goods[g].name || '').trim() || DEF[g];   // good's name
+const S = (g) => uni(state.goods[g].sym).trim();                  // good's symbol or code ('' = none)
+
+// a symbol may be typed as a code: U+2605 or \u2605 becomes that character
+const uni = (s) => String(s || '').replace(/(?:U\+|\\u)\{?([0-9A-Fa-f]{4,6})\}?/gi, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch { return m; } });
+
+const num = (s) => { const n = parseFloat(String(s).replace(/,/g, '')); return isFinite(n) ? n : 0; };
+const cut = (n) => Math.floor(+n + 1e-9);   // drop decimals without rounding (tiny nudge guards float noise)
+// numbers: commas after the last 3 digits, then every 2 digits
+const group = (s) => { const neg = s.startsWith('-'); if (neg) s = s.slice(1); const [i, d] = s.split('.'); const int = i.length > 3 ? i.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + i.slice(-3) : i; return (neg ? '-' : '') + int + (d !== undefined ? '.' + d : ''); };
+const nf = (n, min, max) => group(new Intl.NumberFormat('en-US', { useGrouping: false, minimumFractionDigits: min, maximumFractionDigits: max }).format(n));
+const q = (n) => nf(+n, 0, 4);
+// symbol/code goes in front: a sign sits tight, a letter code gets a space
+const pre = (g) => (S(g) ? S(g) + (/[A-Za-z0-9]$/.test(S(g)) ? ' ' : '') : '');
+// 2 decimals with the good's symbol in front, or its name after when it has no symbol
+const fmt = (n, g) => {
+  const s = nf(n, 2, 2);
+  return S(g) ? `${pre(g)}${s}` : `${s} ${N(g)}`;
+};
+const symOnly = (s, g) => `${pre(g)}${s}`;                         // symbol in front if there is one
+// copy text: the first and third goods always use their name, never their symbol
+const NAME_IN_COPY = ['g1', 'g3'];
+const fmtCopy = (n, g) => (NAME_IN_COPY.includes(g) ? `${nf(n, 2, 2)} ${N(g)}` : fmt(n, g));
+const symCopy = (s, g) => (NAME_IN_COPY.includes(g) ? `${s} ${N(g)}` : symOnly(s, g));
+const symOrName = (s, g) => (S(g) ? `${pre(g)}${s}` : `${s} ${N(g)}`);
+const ago = (t) => {
+  if (!t) return '';
+  const d = Math.floor((Date.now() - t) / 86400000);
+  return d === 0 ? 'updated today' : d === 1 ? 'updated yesterday' : `updated ${d} days ago`;
+};
+// format what you type with the same commas as above
+const fmtInput = (raw) => {
+  const clean = String(raw || '').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+  if (!clean) return '';
+  const [i, d] = clean.split('.');
+  const int = i ? group(String(+i)) : '0';
+  return d !== undefined ? `${int}.${d}` : int;
+};
+const SIDE_DEF = { a1: 'Buy', a2: 'Sell', buy: 'Buy', sell: 'Sell', pa: 'Good', pb: 'Good' };
+const L = (k) => (state.labels[k] || '').trim() || SIDE_DEF[k];   // side name
+const SECTION_OF = { a1: 'pair', a2: 'pair', buy1: 'buy', buy2: 'buy', sell1: 'sell', sell2: 'sell' };
+// commission only counts when its section's "With commission" switch is on
+const activeComms = () => Object.fromEntries(Object.entries(state.comms).filter(([k]) => state.commSec[SECTION_OF[k]] !== false));
+const segOn = (id, v) => document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+const dirLabel = (d) => (d.kind === 'a1' || d.kind === 'a2' ? L(d.kind) : `${N('g3')} ${L(d.kind)}`);
+
+// names and symbols of the goods, shown around the app
+function applyNames() {
+  // tab icon: the good's symbol, else a box
+  const icon = (el, g) => { const s = S(g); el.innerHTML = s ? esc(s) : CUBE; el.classList.toggle('small', [...s].length > 1); };
+  $('nav-a').textContent = N('g1'); $('nav-b').textContent = N('g3');
+  icon($('ic-a'), 'g1'); icon($('ic-b'), 'g3');
+  $('lbl-a2').textContent = $('lbl-b2').textContent = N('g1');
+  $('lbl-a1').textContent = $('lbl-b1').textContent = N('g2');
+  $('btn-buy').textContent = `${L('buy')} ${N('g3')}`; $('btn-sell').textContent = `${L('sell')} ${N('g3')}`;
+  $('btn-a1').textContent = L('a1'); $('btn-a2').textContent = L('a2');
+  $('plbl-a').textContent = L('pa'); $('plbl-b').textContent = L('pb');
+  $('title').textContent = state.tab === 'a' ? N('g1') : state.tab === 'b' ? N('g3') : 'Settings';
+}
+
+// ---------- tabs ----------
+function showTab(tab) {
+  state.tab = tab; save();
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  applyNames();
+  $('tab-convert').hidden = tab === 'settings';
+  $('tab-settings').hidden = tab !== 'settings';
+  $('show-wrap').hidden = tab === 'settings';
+  $('seg-dir').hidden = tab !== 'a';
+  $('row-a').hidden = tab !== 'a';
+  $('b-controls').hidden = tab !== 'b';
+  if (tab === 'settings') { buildSettings(); } else { $('amount').value = fmtInput(state.amounts[tab]); renderConvert(); }
+  $('scroll').scrollTop = 0;
+}
+document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+// ---------- convert ----------
+function pair() {
+  if (state.tab === 'a') return state.mode === 'receive' ? ['g2', 'g1'] : ['g1', 'g2'];
+  return state.side === 'sell' ? ['g3', state.pick] : [state.pick, 'g3'];
+}
+
+let lastText = '', lastRateText = '';
+// small copy button next to the rate: copies just the date and the rate
+const CLIP = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const TICK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+function renderConvert() {
+  segOn('seg-dir', state.mode); segOn('seg-side', state.side);
+  $('a-toggle').checked = state.inCur === 'g2';
+  $('b-toggle').checked = state.pick === 'g2';
+  $('lbl-b2').classList.toggle('on', state.pick !== 'g2'); $('lbl-b1').classList.toggle('on', state.pick === 'g2');
+  $('lbl-a2').classList.toggle('on', state.inCur !== 'g2'); $('lbl-a1').classList.toggle('on', state.inCur === 'g2');
+  $('comm-on').checked = state.commOn !== false;
+  const [from, to] = pair();
+  $('tab-convert').classList.toggle('red', (state.tab === 'a' && state.mode === 'receive') || (state.tab === 'b' && state.side === 'sell'));
+  const p1 = from === 'g1' && to === 'g2', p2 = from === 'g2' && to === 'g1', b = !p1 && !p2;
+  // you can type in either good; inputIsTo = you typed the amount you get
+  // (first tab: the pill picks it; second tab: the ⇅ button on the amount card)
+  const inputIsTo = state.tab === 'a' ? state.inCur === to : !!state.bTo;
+  $('b-swap').hidden = state.tab !== 'b';
+  $('b-swap-lbl').textContent = N(inputIsTo ? from : to);
+  const inNow = inputIsTo ? to : from, sym = $('amt-sym');
+  sym.className = 'amt-sym' + (S(inNow) ? '' : ' txt');
+  sym.textContent = S(inNow) || N(inNow);
+  $('amount-label').textContent = p1 ? (inputIsTo ? `${N('g2')} to get` : `${N('g1')} you pay`)
+    : p2 ? (inputIsTo ? `${N('g1')} to give` : `${N('g2')} you receive`)
+    : inputIsTo ? `${N(to)} to get` : from === 'g3' ? `${N('g3')} you sell` : `${N(from)} you pay`;
+  $('result-title').textContent = p1 ? (inputIsTo ? `${N('g1')} to pay` : 'Total get') : p2 ? (inputIsTo ? `${N('g2')} needed` : `Total ${N('g1')}`)
+    : inputIsTo ? (from === 'g3' ? `${N('g3')} to sell` : `${N(from)} to pay`) : 'Total get';
+  const lines = $('lines'), note = $('result-note');
+  lines.innerHTML = ''; note.textContent = ''; note.className = 'note'; lastText = ''; lastRateText = '';
+  $('extra-off').hidden = true;
+
+  let r;
+  try { r = convert({ rates: state.rates, comms: activeComms(), from, to, amount: num(state.amounts[state.tab]), per: state.per, withComm: true }); }
+  catch (e) {
+    $('result').textContent = '—';
+    note.className = 'note err';
+    const d = DIRS[`${from}>${to}`];
+    note.textContent = e.dirKey === 'per' ? 'Set "Rate per" for the first tab in Settings.' : `Set the ${d ? dirLabel(d) : ''} rate in Settings.`;
+    return;
+  }
+  $('extra-off').hidden = state.commSec[SECTION_OF[r.dir.key]] !== false;  // note when this section's extra is switched off
+  const payAmt = inputIsTo ? r.amount / r.rate : r.amount;   // in `from`
+  const getAmt = inputIsTo ? r.amount : r.result;            // in `to`
+  $('result').textContent = inputIsTo ? fmt(payAmt, from) : fmt(getAmt, to);
+
+  const other = from === 'g3' ? to : from;
+  // shown cut to 2 decimals, not rounded; maths uses the full rate
+  const rateText = b ? `1 ${N('g3')} = ${symOrName(q(r.eff), other)}` : symOrName((Math.floor((p1 ? r.rate : 1 / r.rate) * 100) / 100).toFixed(2), 'g2');
+  const showComm = state.commOn !== false;
+  // extra amount the commission makes, in the good that was worked out (shown only while the commission switch is on)
+  const plain = perUnit(from, to, r.base, state.per);
+  // Excess = the commission as an amount, always counted in one good:
+  // first tab -> the first good, second tab -> the third good.
+  // Keep the other good's amount fixed and compare this good's amount at the rate with and without commission.
+  const excessGood = state.tab === 'a' ? 'g1' : 'g3';
+  const xAmt = from === excessGood ? payAmt : getAmt;          // this good's amount in the deal
+  const otherAmt = from === excessGood ? getAmt : payAmt;      // the other good's amount, kept fixed
+  const xPlain = from === excessGood ? otherAmt / plain : otherAmt * plain;
+  const excess = Math.abs(xAmt - xPlain);
+  const rows = [
+    [p1 ? `${N('g1')} pay` : p2 ? `${N('g2')} receive` : `${N(from)} pay`, fmt(payAmt, from)],
+    [`${dirLabel(r.dir)} rate`, showComm ? `${q(r.base)} <span class="plus ${(p2 || (b && state.side === 'sell')) ? 'sell' : 'buy'}">${r.sign < 0 ? '−' : '+'} ${q(r.comm)}</span> = ${q(r.eff)}` : q(r.eff), 'extra'],  // always shown; plain rate when commission is off
+    ...(showComm && r.comm ? [['Excess', fmt(excess, excessGood), 'excess']] : []),
+    ['Rate', esc(rateText)],
+    [p2 ? `Total ${N('g1')}` : 'Total get', fmt(getAmt, to), 'total'],
+  ];
+  lines.innerHTML = rows.map(([a, v, cls]) => `<div class="line ${cls || ''}"><span>${esc(a)}${cls === 'extra' ? `<button class="cp" id="copy-rate" aria-label="Copy rate">${CLIP}</button>` : ''}</span><span>${cls === 'extra' ? v : esc(v)}</span></div>`).join('');
+
+  const notes = [];
+  if (r.fromAlt) notes.push(`${dirLabel(r.dir)} rate not set, using ${q(r.base)} from the other side.`);
+  const used = state.rates[r.fromAlt ? r.dir.alt : r.dir.key];
+  if (used && used.updated && Date.now() - used.updated > 3 * 86400000) { notes.push(`⚠ Rate ${ago(used.updated)}.`); note.className = 'note warn'; }
+  note.textContent = notes.join(' ');
+
+  // Copy text for WhatsApp (*text* shows bold). Final amount: decimals dropped, never rounded. Maths unchanged.
+  const line = '━━━━━━━━━━━━━━━━';
+  // day + month only. An invisible word joiner after the day stops phones from turning the date into an underlined link.
+  const now = new Date();
+  const today = `${now.getDate()}\u2060 ${now.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase()}`;
+  const title = b
+    ? `*${N('g3').toUpperCase()} ${L(r.dir.kind).toUpperCase()} RATE • ${N(other)} ${q(r.eff)}*`
+    : `*${L(r.dir.kind).toUpperCase()} • ${q(r.eff)} [ ${rateText} ]*`;
+  lastRateText = [`🗓️ ${today} RATE`, title, line].join('\n');
+  lastText = [
+    `🗓️ ${today} RATE`, title, '',
+    `${N(from)} Amount: *${fmtCopy(payAmt, from)}*`,
+    `${N(to)} to Receive: *${symCopy(q(cut(getAmt)), to)}*`,
+    line,
+  ].join('\n');
+}
+
+$('comm-on').addEventListener('change', (e) => { state.commOn = e.target.checked; save(); renderConvert(); });
+$('amount').addEventListener('input', (e) => {
+  const shown = fmtInput(e.target.value);
+  state.amounts[state.tab] = shown.replace(/,/g, '');
+  e.target.value = shown;
+  save(); renderConvert();
+});
+const segClick = (id, key) => document.querySelectorAll(`#${id} button`).forEach((btn) => btn.addEventListener('click', () => {
+  if (state[key] !== btn.dataset.v) { state.amounts[state.tab] = ''; $('amount').value = ''; }
+  state[key] = btn.dataset.v;
+  if (key === 'mode') state.inCur = btn.dataset.v === 'receive' ? 'g2' : 'g1'; // side 1 starts in the first good, side 2 in the second
+  if (key === 'side') state.bTo = false;   // second tab: each side starts by typing the good you give
+  save(); renderConvert(); $('amount').focus();
+}));
+segClick('seg-dir', 'mode'); segClick('seg-side', 'side');
+$('b-toggle').addEventListener('change', (e) => {
+  state.pick = e.target.checked ? 'g2' : 'g1';
+  state.amounts[state.tab] = ''; $('amount').value = '';
+  save(); renderConvert(); $('amount').focus();
+});
+$('b-swap').addEventListener('click', () => {
+  state.bTo = !state.bTo;
+  state.amounts[state.tab] = ''; $('amount').value = '';
+  save(); renderConvert(); $('amount').focus();
+});
+$('a-toggle').addEventListener('change', (e) => {
+  state.inCur = e.target.checked ? 'g2' : 'g1';
+  state.amounts[state.tab] = ''; $('amount').value = '';
+  save(); renderConvert(); $('amount').focus();
+});
+// two-way pill: tapping a half selects that side (tapping the selected one does nothing)
+document.querySelectorAll('.switch.pill input').forEach((inp) => inp.addEventListener('click', (e) => {
+  if (!e.clientX) return; // keyboard
+  const rc = inp.getBoundingClientRect();
+  const right = e.clientX > rc.left + rc.width / 2;
+  if (right !== inp.checked) e.preventDefault();
+}));
+$('lines').addEventListener('click', async (e) => {
+  const btn = e.target.closest('#copy-rate');
+  if (!btn || !lastRateText) return;
+  try { await navigator.clipboard.writeText(lastRateText); btn.innerHTML = TICK; btn.classList.add('done'); }
+  catch { btn.classList.add('fail'); }
+  setTimeout(() => { btn.innerHTML = CLIP; btn.classList.remove('done', 'fail'); }, 1300);
+});
+$('copy').addEventListener('click', async (e) => {
+  if (!lastText) return;
+  try { await navigator.clipboard.writeText(lastText); e.target.textContent = 'Copied ✓'; }
+  catch { e.target.textContent = 'Could not copy'; }
+  setTimeout(() => (e.target.textContent = 'Copy summary'), 1500);
+});
+
+// ---------- settings: rate + commission tables, then goods ----------
+// Changes here are a draft. Each card has its own Save button, which saves only that card.
+let draft = null;
+const dirty = new Set();   // cards with unsaved changes
+const copyOf = (o) => JSON.parse(JSON.stringify(o));
+const LBL_SEC = { a1: 'sides', a2: 'sides', pa: 'switch', pb: 'switch' };
+const startDraft = () => { draft = copyOf({ rates: state.rates, comms: state.comms, commSec: state.commSec, goods: state.goods, labels: state.labels, per: state.per }); dirty.clear(); refreshSaves(); };
+function refreshSaves() {
+  document.querySelectorAll('[data-save]').forEach((b) => {
+    const on = dirty.has(b.dataset.save);
+    b.disabled = !on; b.classList.toggle('dirty', on); b.textContent = on ? 'Save' : 'Saved ✓';
+  });
+}
+const markDirty = (sec) => { dirty.add(sec); refreshSaves(); };
+// Save one card: copy just that card's values from the draft
+function saveSection(sec) {
+  if (sec === 'goods') state.goods = copyOf(draft.goods);
+  else if (sec === 'sides' || sec === 'switch') { for (const [k, s] of Object.entries(LBL_SEC)) if (s === sec) state.labels[k] = draft.labels[k]; }
+  else {
+    for (const [k, s] of Object.entries(SECTION_OF)) if (s === sec) {
+      if (draft.rates[k]) state.rates[k] = copyOf(draft.rates[k]); else delete state.rates[k];
+      if (draft.comms[k] !== undefined) state.comms[k] = draft.comms[k]; else delete state.comms[k];
+    }
+    state.commSec[sec] = draft.commSec[sec];
+    if (sec === 'pair') state.per = draft.per;
+  }
+  dirty.delete(sec); save(); applyNames(); refreshSaves();
+}
+$('tab-settings').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-save]');
+  if (b && dirty.has(b.dataset.save)) saveSection(b.dataset.save);
+});
+const ND = (g) => (draft.goods[g].name || '').trim() || DEF[g];   // name as typed in the draft
+const LD = (k) => (draft.labels[k] || '').trim() || SIDE_DEF[k];   // side name as typed in the draft
+document.querySelectorAll('[data-lbl]').forEach((inp) => inp.addEventListener('input', () => {
+  draft.labels[inp.dataset.lbl] = inp.value; markDirty(LBL_SEC[inp.dataset.lbl]); buildRates();
+}));
+
+$('goods-rows').innerHTML = ['g1', 'g2', 'g3'].map((g, i) => `
+  <div class="trow grow">
+    <div><div class="tname">${['First', 'Second', 'Third'][i]}</div><div class="tsub">${ROLE[g]}</div></div>
+    <input data-gname="${g}" type="text" maxlength="10" autocapitalize="characters" aria-label="Good ${i + 1} name">
+    <input data-gsym="${g}" type="text" maxlength="8" aria-label="Good ${i + 1} symbol">
+  </div>`).join('');
+document.querySelectorAll('[data-gname], [data-gsym]').forEach((inp) => inp.addEventListener('input', () => {
+  const g = inp.dataset.gname || inp.dataset.gsym;
+  draft.goods[g][inp.dataset.gname ? 'name' : 'sym'] = inp.value;
+  markDirty('goods'); buildRates();
+}));
+
+function sections() {
+  const [n1, n2, n3] = [ND('g1'), ND('g2'), ND('g3')].map(esc);
+  return [
+    { id: 'pair', title: `${n1}/${n2}`, unit: draft.per ? `${n1} per ${q(draft.per)} ${n2}` : '', rows: [
+      { k: 'a1', name: esc(LD('a1')), sub: `${n1} → ${n2}` },
+      { k: 'a2', name: esc(LD('a2')), sub: `${n2} → ${n1}` } ] },
+    { id: 'buy', title: `${n3} ${esc(LD('buy')).toUpperCase()}`, unit: `value of 1 ${n3}`, rows: [
+      { k: 'buy2', name: `${n3}/${n2}`, sub: `${n2} → ${n3}` },
+      { k: 'buy1', name: `${n3}/${n1}`, sub: `${n1} → ${n3}` } ] },
+    { id: 'sell', title: `${n3} ${esc(LD('sell')).toUpperCase()}`, unit: `value of 1 ${n3}`, rows: [
+      { k: 'sell2', name: `${n3}/${n2}`, sub: `${n3} → ${n2}` },
+      { k: 'sell1', name: `${n3}/${n1}`, sub: `${n3} → ${n1}` } ] },
+  ];
+}
+const ALT = Object.fromEntries(Object.values(DIRS).map((d) => [d.key, d.alt]));
+
+function buildSettings() {
+  if (!draft) startDraft();
+  document.querySelectorAll('[data-gname]').forEach((inp) => { if (inp !== document.activeElement) inp.value = draft.goods[inp.dataset.gname].name; });
+  document.querySelectorAll('[data-gsym]').forEach((inp) => { if (inp !== document.activeElement) inp.value = draft.goods[inp.dataset.gsym].sym; });
+  document.querySelectorAll('[data-lbl]').forEach((inp) => { if (inp !== document.activeElement) inp.value = draft.labels[inp.dataset.lbl]; });
+  buildRates();
+}
+function buildRates() {
+  $('rate-sections').innerHTML = sections().map((s) => `
+  <div class="card">
+    <div class="sec-head">
+      <div><div class="sec-title${s.id === 'sell' ? ' sell' : s.id === 'buy' ? ' buy' : ''}">${s.title}</div><div class="sec-unit">${s.unit}</div></div>
+      <div class="sec-toggle">With commission
+        <label class="switch sm"><input type="checkbox" data-sec="${s.id}" aria-label="${s.title} with commission"><span></span></label>
+      </div>
+    </div>
+    ${s.id === 'pair' ? `<div class="trow"><div><div class="tname">Rate per</div><div class="tsub">${esc(ND('g2'))}</div></div><input data-per type="text" inputmode="decimal" aria-label="Rate per"><span></span></div>` : ''}
+    <div class="trow th"><span></span><span>Rate</span><span>Commission</span></div>
+    ${s.rows.map((r) => `
+      <div class="trow">
+        <div><div class="tname">${r.name}</div><div class="tsub">${r.sub}</div></div>
+        <input data-q="${r.k}" type="text" inputmode="decimal" aria-label="${s.title} ${r.name} rate">
+        <input data-c="${r.k}" type="text" inputmode="decimal" aria-label="${s.title} ${r.name} commission">
+      </div>
+      <div class="tmeta" id="m-${r.k}"></div>`).join('')}
+    <button class="btn save" data-save="${s.id}" disabled>Saved ✓</button>
+  </div>`).join('');
+  document.querySelectorAll('[data-q], [data-c]').forEach((inp) => inp.addEventListener('input', () => editBox(inp)));
+  const perIn = document.querySelector('[data-per]');
+  perIn.value = draft.per ? fmtInput(draft.per) : '';
+  perIn.addEventListener('input', () => {
+    perIn.value = fmtInput(perIn.value); draft.per = num(perIn.value);
+    markDirty('pair');
+    const u = document.querySelector('#rate-sections .sec-unit');
+    if (u) u.textContent = draft.per ? `${ND('g1')} per ${q(draft.per)} ${ND('g2')}` : '';
+  });
+  document.querySelectorAll('[data-sec]').forEach((t) => t.addEventListener('change', () => {
+    draft.commSec[t.dataset.sec] = t.checked; markDirty(t.dataset.sec); renderRates();
+  }));
+  renderRates(); refreshSaves();
+}
+function renderRates() {
+  document.querySelectorAll('[data-sec]').forEach((t) => { t.checked = draft.commSec[t.dataset.sec] !== false; });
+  for (const k of Object.keys(SECTION_OF)) {
+    const own = draft.rates[k], alt = draft.rates[ALT[k]], on = draft.commSec[SECTION_OF[k]] !== false;
+    const qi = document.querySelector(`[data-q="${k}"]`), ci = document.querySelector(`[data-c="${k}"]`);
+    if (!qi) continue;
+    if (qi !== document.activeElement) qi.value = own && own.value ? fmtInput(own.value) : '';
+    // when the section's commission is off, show 0 (the saved value comes back when it's switched on)
+    if (ci !== document.activeElement) ci.value = on ? fmtInput(num(draft.comms[k]) || '') : '0';
+    ci.disabled = !on;
+    const base = own && own.value ? own.value : alt && alt.value ? alt.value : 0;
+    const c = on ? num(draft.comms[k]) : 0;
+    const when = own && own.value ? ago(own.updated) : base ? `not set: using ${q(base)}` : 'not set';
+    const sg = sign(k);
+    $('m-' + k).textContent = base ? `${when} · used: ${c ? `${q(base)} ${sg < 0 ? '−' : '+'} ${q(c)} = ` : ''}${q(base + sg * c)}` : when;
+  }
+}
+// Typing only changes the draft (on every keystroke, so iPhone never loses a value).
+function editBox(inp) {
+  inp.value = fmtInput(inp.value);
+  const v = num(inp.value);
+  if (inp.dataset.q) {
+    const k = inp.dataset.q, was = state.rates[k];
+    if (v > 0) draft.rates[k] = { value: v, updated: was && was.value === v ? was.updated : Date.now() }; else delete draft.rates[k];
+  } else {
+    if (v) draft.comms[inp.dataset.c] = v; else delete draft.comms[inp.dataset.c];
+  }
+  markDirty(SECTION_OF[inp.dataset.q || inp.dataset.c]); renderRates();
+}
+
+// ---------- start ----------
+showTab(['a', 'b', 'settings'].includes(state.tab) ? state.tab : 'a');
+if (!Object.keys(state.rates).length && state.tab !== 'settings') {
+  $('result-note').className = 'note warn';
+  $('result-note').textContent = 'Start by naming your goods and setting rates in Settings.';
+}
+
+// iPhone home-screen icon (iOS needs a PNG)
+const img = new Image();
+img.onload = () => {
+  const c = document.createElement('canvas'); c.width = c.height = 180;
+  c.getContext('2d').drawImage(img, 0, 0, 180, 180);
+  try { $('touch-icon').href = c.toDataURL('image/png'); } catch {}
+};
+img.src = 'icon.svg';
+
+// Offline
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

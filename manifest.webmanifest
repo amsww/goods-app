@@ -1,0 +1,11 @@
+{
+  "name": "Goods Converter",
+  "short_name": "Goods",
+  "description": "Offline goods converter with your own items, rates and commission.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#08090b",
+  "theme_color": "#08090b",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
